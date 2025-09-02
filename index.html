@@ -1,0 +1,336 @@
+import React, { useMemo, useState } from "react";
+
+// ----------------------------- Types -----------------------------
+type Phase = "start" | "ideate" | "converge"; // start = 아이스 브레이킹
+type TalkStyle = "silent_pref" | "dialogue_pref" | "any";
+
+type Tool =
+  | "이미지 카드"
+  | "공통점 찾기"
+  | "브레인라이팅"
+  | "만다라트"
+  | "월드 카페"
+  | "다수결"
+  | "다중 투표"
+  | "중복 투표"
+  | "신호등 투표"
+  | "임팩트-노력 매트릭스";
+
+interface Inputs {
+  phase: Phase;
+  // start(아이스 브레이킹) 단계
+  needRapport?: boolean;
+  needExpectationShare?: boolean; // 현재 마음 상태/기대 공유
+  // ideate 단계
+  needDiversePerspectives?: boolean;
+  needStructuringBigGoal?: boolean;
+  talkStyle?: TalkStyle;
+  // converge 단계
+  needFastDecision?: boolean;
+  manyOptions?: boolean; // 후보가 많을 때, 우선순위 높은 후보안 압축
+  singleOptionDeepDive?: boolean;
+  needPrioritization?: boolean;
+  visualizeIntensity?: boolean; // 의견 강도를 시각적으로 표현(신호등)
+}
+
+interface Recommendation {
+  tool: Tool;
+  score: number; // 0~100
+  why: string;
+}
+
+// ----------------------- Recommendation Logic -----------------------
+function recommendTools(i: Inputs): Recommendation[] {
+  const s: Record<Tool, number> = {
+    "이미지 카드": 0,
+    "공통점 찾기": 0,
+    "브레인라이팅": 0,
+    만다라트: 0,
+    "월드 카페": 0,
+    다수결: 0,
+    "다중 투표": 0,
+    "중복 투표": 0,
+    "신호등 투표": 0,
+    "임팩트-노력 매트릭스": 0,
+  };
+
+  const why: Record<Tool, string[]> = {
+    "이미지 카드": [],
+    "공통점 찾기": [],
+    "브레인라이팅": [],
+    만다라트: [],
+    "월드 카페": [],
+    다수결: [],
+    "다중 투표": [],
+    "중복 투표": [],
+    "신호등 투표": [],
+    "임팩트-노력 매트릭스": [],
+  };
+
+  // 1) 단계별 기본 가중치 및 요구조건 처리
+  if (i.phase === "start") {
+    if (i.needExpectationShare) {
+      s["이미지 카드"] += 60;
+      why["이미지 카드"].push("아이스 브레이킹: 현재 마음 상태/기대 공유");
+    }
+    if (i.needRapport) {
+      s["공통점 찾기"] += 60;
+      why["공통점 찾기"].push("아이스 브레이킹: 친밀감·협력 분위기");
+    }
+  }
+  if (i.phase === "ideate") {
+    if (i.talkStyle === "silent_pref") {
+      s["브레인라이팅"] += 60;
+      why["브레인라이팅"].push("발화 대신 조용히 아이데이션");
+    } else {
+      s["브레인라이팅"] += 25;
+      why["브레인라이팅"].push("빠른 아이디어 발산");
+    }
+    if (i.needStructuringBigGoal) {
+      s["만다라트"] += 60;
+      why["만다라트"].push("큰 목표를 9×9로 세분화");
+    }
+    if (i.needDiversePerspectives) {
+      s["월드 카페"] += 60;
+      why["월드 카페"].push("다양한 관점의 의견 수렴");
+    }
+  }
+  if (i.phase === "converge") {
+    if (i.needFastDecision) {
+      s["다수결"] += 60;
+      why["다수결"].push("과반 원칙으로 신속 결정");
+    }
+    if (i.manyOptions) {
+      s["다중 투표"] += 60;
+      why["다중 투표"].push("후보가 많을 때, 우선순위 높은 후보안 압축");
+    }
+    if (i.singleOptionDeepDive) {
+      s["중복 투표"] += 40;
+      why["중복 투표"].push("단일 안에 대한 강한 선호도 파악");
+      s["신호등 투표"] += 40;
+      why["신호등 투표"].push("찬성/보류/반대 강도 시각화");
+    }
+    if (i.visualizeIntensity) {
+      s["신호등 투표"] += 70;
+      why["신호등 투표"].push("의견 강도를 시각적으로 표현");
+    }
+    if (i.needPrioritization) {
+      s["임팩트-노력 매트릭스"] += 70;
+      why["임팩트-노력 매트릭스"].push("임팩트×노력 기반 실행 우선순위");
+    }
+  }
+
+  // 2) 결과 정렬
+  const result: Recommendation[] = Object.entries(s)
+    .map(([tool, score]) => ({
+      tool: tool as Tool,
+      score: Math.min(100, score),
+      why: why[tool as Tool].join(" · "),
+    }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  return result;
+}
+
+// ----------------------------- UI -----------------------------
+export default function FacilitatorToolRecommender() {
+  const [inputs, setInputs] = useState<Inputs>({
+    phase: "ideate",
+    talkStyle: "any",
+    needDiversePerspectives: true,
+  });
+
+  const recs = useMemo(() => recommendTools(inputs), [inputs]);
+
+  const set = (patch: Partial<Inputs>) => setInputs((p) => ({ ...p, ...patch }));
+
+  const quickSets: { label: string; patch: Inputs }[] = [
+    {
+      label: "아이스 브레이킹/분위기",
+      patch: {
+        phase: "start",
+        needRapport: true,
+        needExpectationShare: true,
+      },
+    },
+    {
+      label: "관점 수렴(발산 단계)",
+      patch: {
+        phase: "ideate",
+        talkStyle: "dialogue_pref",
+        needDiversePerspectives: true,
+      },
+    },
+    {
+      label: "후보 압축 + 우선순위",
+      patch: {
+        phase: "converge",
+        manyOptions: true,
+        needPrioritization: true,
+      },
+    },
+    {
+      label: "신속 결정 필요",
+      patch: {
+        phase: "converge",
+        needFastDecision: true,
+      },
+    },
+  ];
+
+  // 요구조건 체크박스: 단계별 필터링
+  const conditionOptions: Record<Phase, [keyof Inputs, string][]> = {
+    start: [
+      ["needRapport", "친밀감/협력 분위기"],
+      ["needExpectationShare", "현재 마음 상태/기대 공유"],
+    ],
+    ideate: [
+      ["needDiversePerspectives", "다양한 관점 수렴"],
+      ["needStructuringBigGoal", "큰 목표의 세부 과제화"],
+    ],
+    converge: [
+      ["needFastDecision", "신속한 결정 필요"],
+      ["manyOptions", "후보가 많을 때, 우선순위 높은 후보안 압축"],
+      ["singleOptionDeepDive", "단일 안의 강한 선호/우려 파악"],
+      ["visualizeIntensity", "의견 강도를 시각적으로 표현"],
+      ["needPrioritization", "실행 우선순위 결정"],
+    ],
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+      <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Header */}
+        <header className="lg:col-span-3">
+          <h1 className="text-3xl font-bold">퍼실리테이션 도구 추천 폼</h1>
+          <p className="text-slate-600 mt-2">
+            단계별로 요구 조건이 다르게 표시되며, 입력 조건에 맞는 도구를 추천합니다.
+          </p>
+        </header>
+
+        {/* Form */}
+        <section className="lg:col-span-1">
+          <div className="bg-white rounded-2xl shadow p-5 space-y-5">
+            <div>
+              <h2 className="font-semibold mb-2">세션 단계</h2>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["start", "아이스 브레이킹"],
+                  ["ideate", "발산"],
+                  ["converge", "수렴/결정"],
+                ] as [Phase, string][]) .map(([value, label]) => (
+                  <button
+                    key={value}
+                    onClick={() => set({ phase: value })}
+                    className={`px-3 py-2 rounded-xl border text-sm ${
+                      inputs.phase === value
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white hover:bg-slate-100 border-slate-300"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {inputs.phase === "ideate" && (
+              <div>
+                <h2 className="font-semibold mb-2">대화 스타일</h2>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ["any", "무관"],
+                    ["dialogue_pref", "대화 선호"],
+                    ["silent_pref", "조용히 선호"],
+                  ] as [TalkStyle, string][]) .map(([value, label]) => (
+                    <button
+                      key={value}
+                      onClick={() => set({ talkStyle: value })}
+                      className={`px-3 py-2 rounded-xl border text-sm ${
+                        inputs.talkStyle === value
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-white hover:bg-slate-100 border-slate-300"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <h2 className="font-semibold mb-2">요구 조건</h2>
+              <div className="grid grid-cols-1 gap-2">
+                {conditionOptions[inputs.phase].map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-100">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={Boolean((inputs as any)[key])}
+                      onChange={(e) => set({ [key]: e.target.checked } as any)}
+                    />
+                    <span className="text-sm">{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h2 className="font-semibold mb-2">퀵 프리셋</h2>
+              <div className="flex flex-wrap gap-2">
+                {quickSets.map((q) => (
+                  <button
+                    key={q.label}
+                    onClick={() => setInputs(q.patch)}
+                    className="px-3 py-2 rounded-xl border text-sm bg-white hover:bg-slate-100 border-slate-300"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Results */}
+        <section className="lg:col-span-2">
+          <div className="bg-white rounded-2xl shadow p-5">
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <h2 className="font-semibold text-lg">추천 결과</h2>
+              <span className="text-sm text-slate-500">총 {recs.length}개 도구</span>
+            </div>
+
+            {/* Legend */}
+            <div className="mb-4 text-xs text-slate-500">
+              점수는 규칙 매칭 강도를 의미합니다(0~100). 동일 점수일 경우 설명(why)을 참고하세요.
+            </div>
+
+            <ul className="space-y-3">
+              {recs.map((r, idx) => (
+                <li
+                  key={r.tool}
+                  className="border border-slate-200 rounded-2xl p-4 hover:shadow-sm transition"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="text-base font-semibold">{idx + 1}. {r.tool}</div>
+                    <div className="text-sm font-bold bg-blue-50 text-blue-700 px-2 py-1 rounded-lg">
+                      {r.score}
+                    </div>
+                  </div>
+                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">{r.why || "규칙 일치도가 낮은 항목"}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Footer */}
+          <div className="text-xs text-slate-500 mt-4">
+            © {new Date().getFullYear()} Facilitation Helper · 가중치는 현장 맥락에 맞게 자유롭게 수정하세요.
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
